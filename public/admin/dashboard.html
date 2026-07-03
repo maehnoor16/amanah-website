@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dashboard | Amanah Admin</title>
+<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@800;900&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/style.css">
+<style>
+  .topbar{ position:relative; z-index:2; display:flex; justify-content:space-between; align-items:center; padding: 24px clamp(20px,5vw,56px); border-bottom:1px solid rgba(234,242,250,0.1); }
+  .topbar .logo{ font-family:'Big Shoulders Display',sans-serif; font-weight:900; font-size:20px; }
+  .logout-btn{ background:transparent; border:1px solid var(--line-dim); color:var(--line-dim); font-family:'IBM Plex Mono',monospace; font-size:11px; letter-spacing:.06em; text-transform:uppercase; padding:9px 16px; cursor:pointer; }
+  .logout-btn:hover{ border-color:var(--redline); color:var(--redline); }
+  main{ position:relative; z-index:2; padding: 40px clamp(20px,5vw,56px) 80px; }
+  table{ width:100%; border-collapse:collapse; font-size:13.5px; }
+  th{ text-align:left; font-family:'IBM Plex Mono',monospace; font-size:11px; color:var(--redline); text-transform:uppercase; letter-spacing:.06em; padding:12px 10px; border-bottom:1px solid rgba(234,242,250,0.14); }
+  td{ padding:14px 10px; border-bottom:1px solid rgba(234,242,250,0.08); color:var(--line-dim); vertical-align:top; }
+  td.msg-cell{ max-width:320px; color:var(--line); }
+  select.status-select{ background:var(--panel); color:var(--line); border:1px solid rgba(234,242,250,0.14); padding:6px 8px; font-family:'IBM Plex Mono',monospace; font-size:11px; }
+  .pager{ display:flex; gap:12px; margin-top:24px; font-family:'IBM Plex Mono',monospace; font-size:12px; align-items:center; }
+  .pager button{ background:var(--panel); border:1px solid rgba(234,242,250,0.14); color:var(--line); padding:8px 14px; cursor:pointer; }
+  .pager button:disabled{ opacity:.4; cursor:not-allowed; }
+  .empty{ color: var(--line-dim); font-family:'IBM Plex Mono',monospace; padding: 40px 0; }
+</style>
+</head>
+<body>
+<div class="grid-bg"></div>
+<div class="topbar">
+  <div class="logo">AMANAH. <span style="color:var(--redline); font-family:'IBM Plex Mono',monospace; font-size:11px; vertical-align:middle;">ADMIN</span></div>
+  <button class="logout-btn" id="logoutBtn">Log Out</button>
+</div>
+<main>
+  <h2 style="font-family:'Big Shoulders Display',sans-serif; text-transform:uppercase; font-weight:800; font-size:28px; margin-bottom:24px;">Enquiries</h2>
+  <div id="tableWrap"></div>
+  <div class="pager">
+    <button id="prevBtn">&larr; Prev</button>
+    <span id="pageInfo" class="mono"></span>
+    <button id="nextBtn">Next &rarr;</button>
+  </div>
+</main>
+
+<script>
+  let page = 1;
+  const pageSize = 20;
+
+  function getCookie(name){ const m = document.cookie.match(new RegExp('(^| )'+name+'=([^;]+)')); return m ? decodeURIComponent(m[2]) : null; }
+  async function ensureCsrfToken(){
+    let token = getCookie('amanah_csrf');
+    if(!token){ const res = await fetch('/api/csrf-token', {credentials:'same-origin'}); token = (await res.json()).csrfToken; }
+    return token;
+  }
+  function escapeHtml(str){
+    return String(str ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  }
+
+  async function checkAuth(){
+    const res = await fetch('/api/admin/me', { credentials:'same-origin' });
+    if(!res.ok){ window.location.href = '/admin'; }
+  }
+
+  async function loadEnquiries(){
+    const res = await fetch(`/api/admin/enquiries?page=${page}&pageSize=${pageSize}`, { credentials:'same-origin' });
+    if(res.status === 401){ window.location.href = '/admin'; return; }
+    const data = await res.json();
+    render(data);
+  }
+
+  function render(data){
+    const wrap = document.getElementById('tableWrap');
+    if(!data.rows.length){
+      wrap.innerHTML = '<div class="empty">No enquiries yet.</div>';
+    } else {
+      const rows = data.rows.map(r => `
+        <tr>
+          <td>${escapeHtml(new Date(r.created_at).toLocaleString())}</td>
+          <td>${escapeHtml(r.full_name)}<br><span class="mono" style="font-size:11px;">${escapeHtml(r.email)}</span></td>
+          <td>${escapeHtml(r.company)}</td>
+          <td>${escapeHtml(r.project_type)}</td>
+          <td class="msg-cell">${escapeHtml(r.message)}</td>
+          <td>
+            <select class="status-select" data-id="${r.id}">
+              <option value="new" ${r.status==='new'?'selected':''}>New</option>
+              <option value="reviewed" ${r.status==='reviewed'?'selected':''}>Reviewed</option>
+              <option value="archived" ${r.status==='archived'?'selected':''}>Archived</option>
+            </select>
+          </td>
+        </tr>`).join('');
+
+      wrap.innerHTML = `<table><thead><tr>
+        <th>Date</th><th>Contact</th><th>Company</th><th>Type</th><th>Message</th><th>Status</th>
+      </tr></thead><tbody>${rows}</tbody></table>`;
+
+      wrap.querySelectorAll('.status-select').forEach(sel => {
+        sel.addEventListener('change', async () => {
+          const csrfToken = await ensureCsrfToken();
+          await fetch(`/api/admin/enquiries/${sel.dataset.id}/status`, {
+            method: 'PATCH',
+            credentials: 'same-origin',
+            headers: { 'Content-Type':'application/json', 'X-CSRF-Token': csrfToken },
+            body: JSON.stringify({ status: sel.value }),
+          });
+        });
+      });
+    }
+
+    const totalPages = Math.max(1, Math.ceil(data.total / pageSize));
+    document.getElementById('pageInfo').textContent = `Page ${data.page} of ${totalPages}`;
+    document.getElementById('prevBtn').disabled = data.page <= 1;
+    document.getElementById('nextBtn').disabled = data.page >= totalPages;
+  }
+
+  document.getElementById('prevBtn').addEventListener('click', () => { if(page>1){ page--; loadEnquiries(); } });
+  document.getElementById('nextBtn').addEventListener('click', () => { page++; loadEnquiries(); });
+
+  document.getElementById('logoutBtn').addEventListener('click', async () => {
+    const csrfToken = await ensureCsrfToken();
+    await fetch('/api/admin/logout', { method:'POST', credentials:'same-origin', headers:{'X-CSRF-Token':csrfToken} });
+    window.location.href = '/admin';
+  });
+
+  checkAuth().then(loadEnquiries);
+</script>
+</body>
+</html>

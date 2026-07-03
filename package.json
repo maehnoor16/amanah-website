@@ -1,0 +1,26 @@
+{
+  "name": "amanah-integrated-engineering",
+  "version": "1.0.0",
+  "description": "Amanah Integrated Engineering - full-stack website with secure contact backend and SQLite storage",
+  "main": "server/server.js",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node server/server.js",
+    "dev": "node --watch server/server.js",
+    "seed:admin": "node server/utils/seedAdmin.js"
+  },
+  "engines": { "node": ">=22.5.0" },
+  "dependencies": {
+    "express": "^4.19.2",
+    "helmet": "^7.1.0",
+    "express-rate-limit": "^7.4.0",
+    "express-validator": "^7.2.0",
+    "cors": "^2.8.5",
+    "bcryptjs": "^2.4.3",
+    "jsonwebtoken": "^9.0.2",
+    "cookie-parser": "^1.4.6",
+    "morgan": "^1.10.0",
+    "compression": "^1.7.4",
+    "dotenv": "^16.4.5"
+  }
+}
